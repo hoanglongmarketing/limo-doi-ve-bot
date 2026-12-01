@@ -64,8 +64,11 @@ export interface HoangLongApi {
   getUser(user: string): Promise<UserResult>;
   checkTicket(orderNumber: string, date: Date, shiftId: number, seat?: number): Promise<TicketResult>;
   changeTicket(input: ChangeInput): Promise<TicketResult>;
-  /** Tích hóa đơn cho vé (mục 5 tài liệu API: LimoMarkTicketTax). */
-  markTicketTax(orderNumber: string): Promise<MarkTaxResult>;
+  /**
+   * Tích hóa đơn cho vé (mục 5 tài liệu API: LimoMarkTicketTax). Có email và MST thì hệ thống tự lấy
+   * thông tin công ty (nếu chưa có) và gửi hóa đơn qua email cho khách.
+   */
+  markTicketTax(orderNumber: string, email?: string, taxCode?: string): Promise<MarkTaxResult>;
 }
 
 export class HoangLongApiError extends Error {}
@@ -117,8 +120,8 @@ export class HttpHoangLongApi implements HoangLongApi {
     return this.call("CheckLimoChangeTicket", { ordernumber: orderNumber, date: apiDate(date), shiftId, seat: seat ?? 0 });
   }
 
-  markTicketTax(orderNumber: string): Promise<MarkTaxResult> {
-    return this.call("LimoMarkTicketTax", { ordernumber: orderNumber });
+  markTicketTax(orderNumber: string, email?: string, taxCode?: string): Promise<MarkTaxResult> {
+    return this.call("LimoMarkTicketTax", { ordernumber: orderNumber, email: email ?? "", taxCode: taxCode ?? "" });
   }
 
   changeTicket(i: ChangeInput): Promise<TicketResult> {

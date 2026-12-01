@@ -1,4 +1,4 @@
-import { looksLikeInvoice } from "../src/exchange/invoice.js";
+import { looksLikeInvoice, readInvoice } from "../src/exchange/invoice.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadApprovers } from "../src/exchange/approvers.ts";
@@ -28,6 +28,7 @@ function fakeApi(opts: { shifts?: ShiftInfo[]; tickets?: Record<string, FakeTick
   const changes: ChangeInput[] = [];
   const shiftCalls: unknown[][] = [];
   const taxes: string[] = [];
+  const taxArgs: string[][] = [];
   let failNextChange = false;
 
   const result = (code: string, seat?: number): TicketResult => {
@@ -57,8 +58,9 @@ function fakeApi(opts: { shifts?: ShiftInfo[]; tickets?: Record<string, FakeTick
     async checkTicket(code, _date, _shift, seat) {
       return result(code, seat);
     },
-    async markTicketTax(code) {
+    async markTicketTax(code, email, taxCode) {
       taxes.push(code);
+      taxArgs.push([code, email ?? "", taxCode ?? ""]);
       return code === "A000001"
         ? { Status: false, Message: "Mã vé không có đầy đủ thông tin công ty: tên công ty, địa chỉ công ty, mã số thuế" }
         : { Status: true, Message: "Đánh dấu vé hóa đơn thành công" };
@@ -82,7 +84,7 @@ function fakeApi(opts: { shifts?: ShiftInfo[]; tickets?: Record<string, FakeTick
     const t = tickets[input.orderNumber];
     Object.assign(t, { seat: input.seat, date: apiDate(input.date), start: "18:00", allowed: false, message: "Vé đã đổi chuyến" });
   }
-  return { api, changes, shiftCalls, taxes, free, failChange: () => (failNextChange = true) };
+  return { api, changes, shiftCalls, taxes, taxArgs, free, failChange: () => (failNextChange = true) };
 }
 
 const trang = { id: "u1", name: "Trang" };
@@ -394,7 +396,7 @@ test("lấy hóa đơn: bot soạn, người gửi xác nhận rồi mới tích
   const notices: { chatId: string; text: string }[] = [];
   const c = { ...ctxWith(fake.api, reports), notices, chatId: "inv-1" };
   const draft = await respond("Lấy hóa đơn giúp em vé A716617 và A000001 (khách công ty ABC)", trang, c);
-  assert.match(draft, /^🧾 Em đã soạn yêu cầu LẤY HÓA ĐƠN \(2 vé\):\n_+\n🎫 Mã vé: A716617, A000001\n📝 Ghi chú: khách công ty ABC\n_+\n👉 Trang kiểm tra giúp em: đúng thì @bot Xác nhận/);
+  assert.match(draft, /^🧾 Em đã soạn yêu cầu LẤY HÓA ĐƠN \(2 vé\):\n_+\n🎫 Mã vé: A716617, A000001\n⚠️ Chưa có email khách: hệ thống sẽ không gửi hóa đơn qua email.\n📝 Ghi chú: khách công ty ABC\n_+\n👉 Trang kiểm tra giúp em: đúng thì @bot Xác nhận/);
   assert.deepEqual(fake.taxes, [], "chưa tích khi chưa xác nhận");
   assert.equal(c.store.lastSeq, 0, "không tạo yêu cầu đổi vé");
 
@@ -438,4 +440,29 @@ test("hóa đơn không nhầm với đổi vé, HĐ là Hà Đông", () => {
   assert.equal(looksLikeInvoice("xuất hoá đơn VAT cho A711655"), true);
   assert.equal(looksLikeInvoice("A711655 đổi sang 18h và lấy hóa đơn"), false);
   assert.equal(looksLikeInvoice("HÓA ĐƠN\nMã vé: A711655"), true);
+});
+
+test("lấy hóa đơn: đọc email, MST và truyền sang API", async () => {
+  assert.deepEqual(readInvoice("Lấy hóa đơn A716617, email ketoan@abc.com.vn, MST: 0101234567-001 (khách công ty ABC)"), {
+    ticketCodes: ["A716617"],
+    email: "ketoan@abc.com.vn",
+    taxCode: "0101234567-001",
+    note: "khách công ty ABC",
+  });
+  assert.equal(readInvoice("lấy hóa đơn A716617 mã số thuế 0101234567").taxCode, "0101234567");
+  assert.equal(readInvoice("lấy hóa đơn A716617 sđt 0912345678").taxCode, undefined, "số điện thoại không phải MST");
+  const t = readInvoice("LẤY HÓA ĐƠN\nMã vé: A711655, A714050\nEmail: kt@abc.vn\nMST: 0109876543\nGhi chú: ");
+  assert.deepEqual([t.email, t.taxCode, t.note], ["kt@abc.vn", "0109876543", undefined]);
+
+  const fake = fakeApi();
+  const c = { ...ctxWith(fake.api), chatId: "inv-1" };
+  const draft = await respond("LẤY HÓA ĐƠN\nMã vé: A711655, A714050\nEmail: kt@abc.vn\nMST: 0109876543", trang, c);
+  assert.match(draft, /🎫 Mã vé: A711655, A714050\n📧 Email: kt@abc.vn\n🏢 MST: 0109876543\n/);
+  assert.doesNotMatch(draft, /Chưa có email/);
+  const done = await respond("xác nhận", trang, c);
+  assert.match(done, /📧 Email: kt@abc.vn/);
+  assert.deepEqual(fake.taxArgs, [["A711655", "kt@abc.vn", "0109876543"], ["A714050", "kt@abc.vn", "0109876543"]]);
+
+  // Không có email: vẫn tích được, nhắc là không gửi email
+  assert.match(await respond("lấy hóa đơn A716617", trang, c), /Chưa có email khách/);
 });
