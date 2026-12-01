@@ -123,7 +123,7 @@ export function helpText(senderName: string): string {
     `Chào ${senderName}! Em là bot đổi vé LIMO Hoàng Long (bản test).`,
     "• Gửi yêu cầu: NHẮN RIÊNG cho bot (không cần @bot, bot không nhận yêu cầu trong nhóm). Chỉ cần mã vé và chuyến mới (giờ, ngày, tuyến), chuyến cũ bot lấy từ hệ thống. Vd: A711655 A714050 đổi sang chuyến 18h HN-HP ngày 30/11 (lý do). Bot soạn form, người gửi trả lời Xác nhận.",
     "• Hoặc gửi theo mẫu: nhắn riêng \"mẫu\"",
-    "• Lấy hóa đơn (chỉ trong nhóm được chỉ định): @bot lấy hóa đơn A711655 A714050 (hoặc @bot mẫu hóa đơn). Bot soạn lại, @bot Xác nhận thì bot tích hóa đơn trên hệ thống và báo kết quả.",
+    "• Lấy hóa đơn (chỉ trong nhóm được chỉ định): @bot lấy hóa đơn A711655 A714050 email kt@congty.vn MST 0101234567 (hoặc @bot mẫu hóa đơn). Bot soạn lại, @bot Xác nhận thì bot tích hóa đơn trên hệ thống và báo kết quả.",
     "• Xác nhận xong bot báo vào nhóm đổi vé và nhắn riêng người duyệt. Có kết quả bot nhắn riêng lại.",
     "• Người duyệt (trong nhóm, hoặc nhắn riêng cho bot không cần @bot): @bot Đồng ý YC001 hoặc @bot Từ chối YC001 <lý do>. Có phụ thu: @bot Đồng ý YC001 thu <tài khoản> hoặc @bot Đồng ý YC001 không thu",
     "• Nhiều chuyến cùng giờ: @bot chọn 1",
@@ -558,7 +558,7 @@ async function confirmInvoice(sender: Sender, ctx: FlowContext, draft: InvoiceDr
   const api = ctx.invoiceApi ?? ctx.api;
   if (!api) return "⏳ Bot chưa nối API Hoàng Long nên chưa tích hóa đơn được.";
   ctx.store.setInvoiceDraft(sender.id, undefined);
-  const results = await markInvoices(draft.ticketCodes, api);
+  const results = await markInvoices(draft, api);
   // Kết quả đã trả lời ngay trong nhóm hóa đơn; gửi thêm sang nhóm báo cáo.
   ctx.reports?.push(invoiceNotice(draft, results, sender.name, ctx.now ?? new Date()));
   return invoiceReply(draft, results);
